@@ -1,0 +1,64 @@
+[
+  {
+    "id": "test-001",
+    "scenario": "Critical - Service Outage",
+    "from": "James Mitchell <james.mitchell@techcorp.com>",
+    "subject": "URGENT: Entire platform is down - all 200 users affected",
+    "text": "This is EXTREMELY URGENT. Our entire organization cannot access your platform since 9:00 AM EST today. All 200 of our employees are seeing a 502 Bad Gateway error when trying to log in. We have a board meeting in 2 hours. Please treat this as P1.",
+    "expected_category": "Technical Support",
+    "expected_priority": "Critical"
+  },
+  {
+    "id": "test-002",
+    "scenario": "High - Billing Overcharge",
+    "from": "Sarah Chen <sarah.chen@designstudio.co>",
+    "subject": "Incorrect charge of $450 on our latest invoice",
+    "text": "We are on the Professional plan at $99/month, but the invoice shows $450. We only added 2 additional users not 5. The correct total should be around $199.",
+    "expected_category": "Billing",
+    "expected_priority": "High"
+  },
+  {
+    "id": "test-003",
+    "scenario": "Medium - Bug Report",
+    "from": "Alex Rivera <alex.r@gmail.com>",
+    "subject": "Dashboard filters not saving properly",
+    "text": "Custom filters don't persist between sessions. Every time I close the browser and come back, filters reset to default.",
+    "expected_category": "Bug Report",
+    "expected_priority": "Medium"
+  },
+  {
+    "id": "test-004",
+    "scenario": "Low - Feature Request (Positive)",
+    "from": "Priya Sharma <priya@startup.io>",
+    "subject": "Would love to see a dark mode option",
+    "text": "First off, love the product! One thing that would really improve the experience: dark mode. I work late hours and the bright white interface is hard on the eyes. Keep up the great work!",
+    "expected_category": "Feature Request",
+    "expected_priority": "Low"
+  },
+  {
+    "id": "test-005",
+    "scenario": "High - Account Access",
+    "from": "Michael Brown <m.brown@logistics.com>",
+    "subject": "Locked out of account - MFA code not working",
+    "text": "Changed my phone, didn't transfer authenticator app. Can't log in. Need to approve time-sensitive documents today.",
+    "expected_category": "Account Access",
+    "expected_priority": "High"
+  },
+  {
+    "id": "test-006",
+    "scenario": "Edge Case - Malformed/Short Email",
+    "from": "Test User <test@example.com>",
+    "subject": "help",
+    "text": "it doesnt work",
+    "expected_category": "General Inquiry",
+    "expected_priority": "Low"
+  },
+  {
+    "id": "test-007",
+    "scenario": "Duplicate Detection Test",
+    "from": "James Mitchell <james.mitchell@techcorp.com>",
+    "subject": "URGENT: Entire platform is down - all 200 users affected",
+    "text": "This is EXTREMELY URGENT. Our entire organization cannot access your platform.",
+    "expected_behavior": "Should be flagged as duplicate"
+  }
+]

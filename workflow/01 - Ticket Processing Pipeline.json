@@ -1,0 +1,230 @@
+{
+  "name": "01 - Ticket Processing Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "incoming-email",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4142d78c-280a-46e9-a3a8-a49b3a9efd9f",
+      "name": "Receive Test Email",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -1008,
+        144
+      ],
+      "webhookId": "wh-incoming"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst email = input.body || input;\nfunction simpleHash(str) {\n  let hash = 0;\n  for (let i = 0; i < str.length; i++) {\n    const char = str.charCodeAt(i);\n    hash = ((hash << 5) - hash) + char;\n    hash = hash & hash;\n  }\n  return Math.abs(hash).toString(16);\n}\nconst fp = simpleHash((email.from || '').toLowerCase().trim() + '::' + (email.subject || '').toLowerCase().trim());\nlet sn = '', se = '';\nconst ff = email.from || '';\nif (ff) {\n  const m = ff.match(/^(?:\"?([^\"]+)\"?\\s*<)?([^>]+)>?$/);\n  if (m) { sn = (m[1] || '').trim(); se = (m[2] || '').trim().toLowerCase(); }\n}\nif (!se && ff.includes('@')) { se = ff.toLowerCase().trim(); sn = ff.split('@')[0]; }\nlet rb = email.text || email.body || '';\nlet cb = rb.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\\n{3,}/g, '\\n\\n').trim();\nif (cb.length > 6000) cb = cb.substring(0, 6000) + '\\n[... truncated ...]';\nreturn [{ json: { rawSubject: email.subject || '(No Subject)', rawBody: rb, cleanBody: cb, senderName: sn || 'Unknown', senderEmail: se, receivedAt: email.date || new Date().toISOString(), emailFingerprint: fp, hasAttachments: false, attachmentCount: 0, attachments: [] } }];\n"
+      },
+      "id": "a032f20d-a481-4034-afda-f62be7f0f442",
+      "name": "Extract Email Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\ntry {\n  const res = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'http://nocodb:8080/api/v2/tables/mkb5cwbpd7hfbmk/records',\n    headers: { 'xc-token': 'nc_pat_oC42K54xpdXpDnQ6UA95CWN8d5xvuV81FdYxtGac', 'Content-Type': 'application/json' },\n    body: { where: \"(Sender Email,eq,\" + d.senderEmail + \")~and(Status,neq,Closed)\", limit: 5 },\n    json: true\n  });\n  return [{ json: { ...d, dupCount: res.list ? res.list.length : 0 } }];\n} catch(e) {\n  return [{ json: { ...d, dupCount: 0 } }];\n}"
+      },
+      "id": "e8b4966b-2a92-43ea-bea8-8975e08aa820",
+      "name": "Build Dup Body",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -496,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.list ? $json.list.length : 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f0319716-c8fa-476d-8bb2-92261bdae0f0",
+      "name": "Is Duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'duplicate' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "af42b966-e2c5-4724-aeb6-677e27cf01ff",
+      "name": "Respond (Duplicate)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const emailData = $('Extract Email Data').first().json;\nconst aiRaw = $input.first().json.aiMessage;\n\nfunction extractJSON(raw) {\n  let str = typeof raw === 'string' ? raw : JSON.stringify(raw);\n  try { return JSON.parse(str.trim()); } catch(e) {}\n  const m1 = str.match(/```(?:json)?\\s*([\\s\\S]*?)```/);\n  if (m1) try { return JSON.parse(m1[1].trim()); } catch(e) {}\n  const m2 = str.match(/\\{[\\s\\S]*\\}/);\n  if (m2) { let f = m2[0].replace(/,\\s*}/g, '}').replace(/,\\s*]/g, ']').replace(/'/g, '\"').replace(/(\\w+)\\s*:/g, '\"$1\":').replace(/:\\s*undefined/g, ':null').replace(/\\\\n/g, ' '); try { return JSON.parse(f); } catch(e) {} }\n  return null;\n}\n\nconst VC = ['Technical Support','Billing','Sales Inquiry','Feature Request','Bug Report','Account Access','Refund Request','General Inquiry'];\nconst cm = {technical:'Technical Support',tech:'Technical Support',billing:'Billing',invoice:'Billing',payment:'Billing',sales:'Sales Inquiry',feature:'Feature Request',bug:'Bug Report',account:'Account Access',login:'Account Access',refund:'Refund Request',general:'General Inquiry',other:'General Inquiry'};\nconst R = { 'Technical Support': { team: 'Technical Support', sla: 8 }, 'Bug Report': { team: 'Product Team', sla: 4 }, 'Billing': { team: 'Finance', sla: 24 }, 'Refund Request': { team: 'Finance', sla: 24 }, 'Sales Inquiry': { team: 'Sales', sla: 48 }, 'Feature Request': { team: 'Product Team', sla: 72 }, 'Account Access': { team: 'Technical Support', sla: 4 }, 'General Inquiry': { team: 'Customer Success', sla: 48 } };\nconst P = { 'Critical': 1, 'High': 4, 'Medium': 24, 'Low': 72 };\n\nlet parsed = extractJSON(aiRaw);\nlet cat, pri, sen, tags, conf, summary, detail, cn, comp, dept, prod, reply, pj, lang, isFallback = false;\n\nif (!parsed) {\n  isFallback = true;\n  const b = (emailData.cleanBody || '').toLowerCase(); const s = (emailData.rawSubject || '').toLowerCase(); const c = s + ' ' + b;\n  cat = 'General Inquiry'; pri = 'Medium'; sen = 'Neutral';\n  if (/error|fail|crash|broken|not working|down|bug/i.test(c)) { cat = 'Technical Support'; pri = 'High'; }\n  if (/bill|invoice|payment|charge|money|price/i.test(c)) cat = 'Billing';\n  if (/refund/i.test(c)) cat = 'Refund Request';\n  if (/password|login|access|account|locked/i.test(c)) { cat = 'Account Access'; pri = 'High'; }\n  if (/feature|request|wish|would be nice/i.test(c)) { cat = 'Feature Request'; pri = 'Low'; }\n  if (/angry|terrible|worst|unacceptable/i.test(c)) { sen = 'Negative'; if (pri === 'Medium') pri = 'High'; }\n  if (/great|awesome|love|thanks/i.test(c)) sen = 'Positive';\n  cn = emailData.senderName; comp = null; summary = emailData.rawSubject; detail = emailData.cleanBody.substring(0,500);\n  dept = cat.includes('Technical') ? 'Technical Support' : cat.includes('Bill') ? 'Finance' : 'Customer Success';\n  prod = null; reply = 'Thank you ' + emailData.senderName + '. We received your request.'; pj = 'Fallback'; lang = 'en'; conf = 0.3; tags = [cat.toLowerCase().replace(/\\s+/g,'-'), 'fallback'];\n} else {\n  cn = (parsed.customer_name || emailData.senderName || 'Unknown').trim().substring(0,255);\n  comp = parsed.company || null;\n  summary = (parsed.issue_summary || emailData.rawSubject).trim().substring(0,500);\n  detail = (parsed.detailed_description || '').trim().substring(0,2000);\n  let cl = (parsed.category || 'General Inquiry').toLowerCase().trim();\n  cat = cm[cl] || VC.find(c => c.toLowerCase() === cl) || 'General Inquiry';\n  pri = ['Critical','High','Medium','Low'].find(p => p.toLowerCase() === (parsed.priority||'').toLowerCase().trim()) || 'Medium';\n  sen = ['Positive','Neutral','Negative'].find(s => s.toLowerCase() === (parsed.sentiment||'').toLowerCase().trim()) || 'Neutral';\n  dept = (parsed.suggested_department || '').trim();\n  prod = parsed.product_service || null;\n  pj = (parsed.priority_justification || '').trim();\n  reply = (parsed.suggested_reply || '').trim().substring(0,2000);\n  lang = (parsed.language || 'en').trim();\n  tags = parsed.suggested_tags || [];\n  if (!Array.isArray(tags)) tags = [tags];\n  tags = [...new Set(tags.map(t => String(t).toLowerCase().trim()).filter(t => t.length > 0))];\n  if (tags.length === 0) tags = [cat.toLowerCase().replace(/\\s+/g, '-')];\n  conf = parseFloat(parsed.confidence_score);\n  if (isNaN(conf) || conf < 0) conf = 0.1; if (conf > 1) conf = 1.0;\n}\n\nconst route = R[cat] || { team: 'Customer Success', sla: 48 };\nconst sla = Math.min(route.sla, P[pri] || 24);\nconst tid = 'TKT-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();\n\nconst ticketPayload = { \"Ticket ID\": tid, \"Customer Name\": cn, \"Company\": comp || '', \"Sender Email\": emailData.senderEmail, \"Email Subject\": emailData.rawSubject, \"Email Body\": (emailData.rawBody || '').substring(0, 4000), \"Issue Summary\": summary, \"Category\": cat, \"Priority\": pri, \"Priority Justification\": pj, \"Sentiment\": sen, \"Product\": prod || '', \"Suggested Department\": dept, \"Tags\": tags.join(', '), \"Confidence Score\": Math.round(conf*100)/100, \"Assigned Team\": route.team, \"Status\": \"Open\", \"Internal Notes\": \"=== AI Suggested Reply ===\\n\" + reply, \"Attachments\": \"None\", \"SLA Deadline\": new Date(Date.now() + sla * 3600000).toISOString(), \"Received At\": emailData.receivedAt, \"Last Updated\": new Date().toISOString(), \"Language\": lang || 'en', \"Warnings\": (conf < 0.5 ? ['Low confidence'] : []).concat(isFallback ? ['Used fallback'] : []).join('; ') };\nconst auditPayload = { \"Action\": \"Ticket Created\", \"Ticket ID\": tid, \"Details\": \"Category: \" + cat + \", Priority: \" + pri + \", Team: \" + route.team + \", Confidence: \" + Math.round(conf*100)/100, \"Performed By\": \"AI System\", \"Timestamp\": new Date().toISOString() };\nconst emailPayload = { From: 'support@localhost', To: emailData.senderEmail, Subject: '[' + tid + '] We have received your support request', Text: 'Dear ' + cn + ',\\n\\nThank you for contacting support.\\n\\nTicket ID: ' + tid + '\\nSubject: ' + emailData.rawSubject + '\\nSummary: ' + summary + '\\nCategory: ' + cat + '\\nPriority: ' + pri + '\\nStatus: Open\\nAssigned Team: ' + route.team + '\\n\\nOur team will respond within ' + sla + ' hours.\\n\\nBest regards,\\nSupport Team' };\n\nconst headers = { 'xc-token': 'nc_pat_oC42K54xpdXpDnQ6UA95CWN8d5xvuV81FdYxtGac', 'Content-Type': 'application/json' };\nlet errors = [];\n\ntry { await this.helpers.httpRequest({ method: 'POST', url: 'http://nocodb:8080/api/v2/tables/mkb5cwbpd7hfbmk/records', headers: headers, body: ticketPayload, json: true }); } catch(e) { errors.push('Ticket: ' + e.message); }\ntry { await this.helpers.httpRequest({ method: 'POST', url: 'http://nocodb:8080/api/v2/tables/mzxdljs9ori6kr9/records', headers: headers, body: auditPayload, json: true }); } catch(e) { errors.push('Audit: ' + e.message); }\ntry { await this.helpers.httpRequest({ method: 'POST', url: 'http://mailpit:8025/api/v1/send', headers: { 'Content-Type': 'application/json' }, body: emailPayload, json: true }); } catch(e) { errors.push('Email: ' + e.message); }\n\nreturn [{ json: { ticketId: tid, category: cat, priority: pri, assigned_team: route.team, senderEmail: emailData.senderEmail, customer_name: cn, emailSubject: emailData.rawSubject, issue_summary: summary, confidence_score: Math.round(conf*100)/100, sla_hours: sla, errors: errors } }];"
+      },
+      "id": "e839a18b-0a05-4e7c-ae9d-9184483c5782",
+      "name": "Validate & Route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, ticketId: $json.ticketId, category: $json.category, priority: $json.priority, team: $json.assigned_team }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "bc1273ee-0c69-4e3d-afb9-9698286eb5ce",
+      "name": "Respond (Success)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        576,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const emailData = $('Extract Email Data').first().json;\nconst sys = \"You classify support emails. Return ONLY this JSON, nothing else:{\\\"customer_name\\\":\\\"\\\",\\\"company\\\":null,\\\"issue_summary\\\":\\\"\\\",\\\"detailed_description\\\":\\\"\\\",\\\"category\\\":\\\"\\\",\\\"priority\\\":\\\"\\\",\\\"priority_justification\\\":\\\"\\\",\\\"sentiment\\\":\\\"\\\",\\\"product_service\\\":null,\\\"\\\"suggested_department\\\":\\\"\\\",\\\"suggested_tags\\\":[],\\\"confidence_score\\\":0.0,\\\"suggested_reply\\\":\\\"\\\",\\\"language\\\":\\\"en\\\"}\\nCategories: Technical Support, Billing, Sales Inquiry, Feature Request, Bug Report, Account Access, Refund Request, General Inquiry\\nPriorities: Critical (service down/data loss/security), High (major broken/cant access/overcharge), Medium (partial issues/minor billing), Low (questions/suggestions/positive)\\nSentiments: Positive, Neutral, Negative\\nConfidence: 0.0 to 1.0\\nTags: 3 to 5 lowercase hyphenated tags\\nSuggested reply: brief professional acknowledgment\";\nconst usr = \"From: \" + emailData.senderName + \" <\" + emailData.senderEmail + \">\\nSubject: \" + emailData.rawSubject + \"\\nDate: \" + emailData.receivedAt + \"\\n\\n\" + emailData.cleanBody;\nconst payload = { model: \"llama3.2:3b\", messages: [{ role: \"system\", content: sys }, { role: \"user\", content: usr }], format: \"json\", stream: false, options: { temperature: 0.05, num_predict: 800 } };\n\nlet lastError = null;\nfor (let i = 0; i < 3; i++) {\n  try {\n    const response = await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'http://ollama:11434/api/chat',\n      headers: { 'Content-Type': 'application/json' },\n      body: payload,\n      json: true,\n      timeout: 120000\n    });\n    if (response.message) {\n      return [{ json: { ...emailData, aiMessage: response.message.content } }];\n    }\n    return [{ json: { ...emailData, aiMessage: null, aiError: 'No message in response' } }];\n  } catch(e) {\n    lastError = e.message;\n    if (i < 2) await new Promise(r => setTimeout(r, 5000));\n  }\n}\nreturn [{ json: { ...emailData, aiMessage: null, aiError: lastError } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16,
+        288
+      ],
+      "id": "5e5f8f83-4576-4af3-a6b5-a58f9220ce48",
+      "name": "AI Analyze"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Test Email": {
+      "main": [
+        [
+          {
+            "node": "Extract Email Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Email Data": {
+      "main": [
+        [
+          {
+            "node": "Build Dup Body",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Dup Body": {
+      "main": [
+        [
+          {
+            "node": "Is Duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Respond (Duplicate)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Analyze",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Route": {
+      "main": [
+        [
+          {
+            "node": "Respond (Success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Analyze": {
+      "main": [
+        [
+          {
+            "node": "Validate & Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "eb77cb94-9fd9-4fc7-8b2e-0541d6822eca",
+  "meta": {
+    "instanceId": "21b33a736001f6ebfce013042b18448bfd2d2a8bbc718433d1379cce46fe1c05"
+  },
+  "nodeGroups": [],
+  "id": "O38I5leamqPeVymK",
+  "tags": []
+}

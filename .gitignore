@@ -1,0 +1,21 @@
+# Environment variables (secrets)
+.env
+
+# Node modules (if any)
+node_modules/
+
+# n8n local data (optional)
+.n8n/
+
+# Docker volumes (optional)
+volumes/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db

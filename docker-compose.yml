@@ -1,0 +1,84 @@
+version: "3.9"
+
+services:
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n-support-automation
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_BASIC_AUTH_ACTIVE=true
+      - N8N_BASIC_AUTH_USER=${N8N_USERNAME:-admin}
+      - N8N_BASIC_AUTH_PASSWORD=${N8N_PASSWORD:-changeme}
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - support-network
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama-llm
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - support-network
+
+  nocodb:
+    image: nocodb/nocodb:latest
+    container_name: nocodb-support-db
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - NC_DB=mysql2://db:3306?u=root&p=dbpassword123&d=support_db
+      - NC_AUTH_JWT_SECRET=jwt-secret-change-me-abc123
+      - NC_PUBLIC_URL=http://localhost:8080
+      - NC_DISABLE_TELE=true
+    networks:
+      - support-network
+    depends_on:
+      - db
+
+  db:
+    image: mysql:8.0
+    container_name: nocodb-mysql
+    restart: unless-stopped
+    environment:
+      - MYSQL_ROOT_PASSWORD=dbpassword123
+      - MYSQL_DATABASE=support_db
+      - MYSQL_USER=nocodb
+      - MYSQL_PASSWORD=dbpassword123
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - support-network
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    networks:
+      - support-network
+
+networks:
+  support-network:
+    driver: bridge
+
+volumes:
+  n8n_data:
+  ollama_data:
+  nocodb_data:
+  mysql_data:
